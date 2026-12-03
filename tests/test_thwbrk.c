@@ -87,6 +87,238 @@ int main (int argc, char* argv[])
     exit (-1);
   }
 
+  /* Unicode-native tests with non-TIS-620 characters */
+  {
+    /* 1. Smart quotes around Thai (U+201C + Thai + U+201D): break at 7 */
+    static const thwchar_t q_str[] = {
+      0x201c, 0x0e2a, 0x0e27, 0x0e31, 0x0e2a, 0x0e14, 0x0e35,
+      0x0e04, 0x0e23, 0x0e31, 0x0e1a, 0x201d, 0
+    };
+    /* 2. Em-dash (U+2014) between Thai words: breaks at 4, 8, 10 */
+    static const thwchar_t dash_str[] = {
+      0x0e20, 0x0e32, 0x0e29, 0x0e32, 0x0e44, 0x0e17, 0x0e22, 0x2014,
+      0x0e14, 0x0e35, 0x0e21, 0x0e32, 0x0e01, 0
+    };
+    /* 3. ZWSP (U+200B) & spaces (U+1680, U+205F) */
+    static const thwchar_t zwsp_str[] = {
+      'Z', 'W', 'S', 'P', 0x200b, 'b', 'r', 'e', 'a', 'k', 0
+    };
+    static const thwchar_t sp_str[] = {
+      'a', 0x205f, 'b', 0x1680, 'c', 0
+    };
+    /* 4. NBSP (U+00A0) and Word Joiner (U+2060): 0 breaks */
+    static const thwchar_t nbsp_str[] = {
+      '1', '0', '0', 0x00a0, 'k', 'm', 0
+    };
+    static const thwchar_t wj_str[] = {
+      'a', 0x2060, 'b', 0
+    };
+    /* 5. Accented Latin + Thai: caf + U+00E9 + s + Thai -> break at 5 */
+    static const thwchar_t accent_str[] = {
+      'c', 'a', 'f', 0x00e9, 's',
+      0x0e2a, 0x0e27, 0x0e31, 0x0e2a, 0x0e14, 0x0e35, 0
+    };
+    /* 6. Non-TIS-620 currency (Euro U+20AC) + Thai: break at 4 */
+    static const thwchar_t cur_str[] = {
+      0x20ac, '1', '2', ' ', 0x0e1a, 0x0e32, 0x0e17, 0
+    };
+    /* 7. CJK / Hangul / Emoji break-after preservation */
+    static const thwchar_t cjk_str[] = {
+      0x4e2d, 0x6587, 'a', 'b', 0x4e2d, 0x6587, 0
+    };
+    static const thwchar_t hangul_str[] = {
+      0xd55c, 0xae00, 'a', 0
+    };
+    static const thwchar_t jamo_str[] = {
+      0x1100, 0x1161, 'a', 0
+    };
+    static const thwchar_t yi_str[] = {
+      0xa000, 'a', 0
+    };
+    static const thwchar_t cjk_thai_str[] = {
+      0x4e2d, 0x6587, 0x0e2a, 0x0e27, 0x0e31, 0x0e2a, 0x0e14, 0x0e35, 0
+    };
+#if defined(WCHAR_MAX) && (WCHAR_MAX > 0xffff)
+    static const thwchar_t emoji_str[] = {
+      0x1f600, 'a', 'b', 0
+    };
+    static const thwchar_t tangut_str[] = {
+      0x17000, 'a', 0
+    };
+    static const thwchar_t cjk_extb_str[] = {
+      0x20000, 'a', 0
+    };
+#endif
+    /* 8. TIS-620 gap bytes & NBSP shim parity */
+    static const thchar_t tis_gap_str[] = { 0xdb, 'a', 0 };
+    static const thchar_t tis_nbsp_str[] = { '1', '0', 0xa0, 'k', 'm', 0 };
+    /* 9. Empty string */
+    static const thwchar_t empty_str[] = { 0 };
+    /* 10. Long chunk (> 256 chars) to test heap fallback in both APIs */
+    static const thwchar_t thai_word[] = {
+      0x0e20, 0x0e32, 0x0e29, 0x0e32, 0x0e44, 0x0e17, 0x0e22
+    };
+    thwchar_t long_wstr[400];
+    thchar_t  long_tstr[400];
+    int       long_wpos[400], long_tpos[400];
+    int       wn, tn, k;
+
+    printf ("Testing Unicode-native non-TIS-620 cases...\n");
+
+    numCut = th_brk_wc_find_breaks (brk, q_str, pos, MAXLINELENGTH);
+    if (numCut != 1 || pos[0] != 7) {
+      printf ("Error! Smart-quote Thai test failed (numCut=%d, pos[0]=%d)\n",
+              numCut, numCut > 0 ? pos[0] : -1);
+      exit (-1);
+    }
+
+    numCut = th_brk_wc_find_breaks (brk, dash_str, pos, MAXLINELENGTH);
+    if (numCut != 3 || pos[0] != 4 || pos[1] != 8 || pos[2] != 10) {
+      printf ("Error! Em-dash Thai test failed (numCut=%d)\n", numCut);
+      exit (-1);
+    }
+
+    numCut = th_brk_wc_find_breaks (brk, zwsp_str, pos, MAXLINELENGTH);
+    if (numCut != 1 || pos[0] != 5) {
+      printf ("Error! ZWSP test failed (numCut=%d, pos[0]=%d)\n",
+              numCut, numCut > 0 ? pos[0] : -1);
+      exit (-1);
+    }
+
+    numCut = th_brk_wc_find_breaks (brk, sp_str, pos, MAXLINELENGTH);
+    if (numCut != 2 || pos[0] != 2 || pos[1] != 4) {
+      printf ("Error! Unicode space test failed (numCut=%d)\n", numCut);
+      exit (-1);
+    }
+
+    numCut = th_brk_wc_find_breaks (brk, nbsp_str, pos, MAXLINELENGTH);
+    if (numCut != 0) {
+      printf ("Error! NBSP test failed (numCut=%d)\n", numCut);
+      exit (-1);
+    }
+
+    numCut = th_brk_wc_find_breaks (brk, wj_str, pos, MAXLINELENGTH);
+    if (numCut != 0) {
+      printf ("Error! Word Joiner test failed (numCut=%d)\n", numCut);
+      exit (-1);
+    }
+
+    numCut = th_brk_wc_find_breaks (brk, accent_str, pos, MAXLINELENGTH);
+    if (numCut != 1 || pos[0] != 5) {
+      printf ("Error! Accented Latin + Thai test failed (numCut=%d, pos[0]=%d)\n",
+              numCut, numCut > 0 ? pos[0] : -1);
+      exit (-1);
+    }
+
+    numCut = th_brk_wc_find_breaks (brk, cur_str, pos, MAXLINELENGTH);
+    if (numCut != 1 || pos[0] != 4) {
+      printf ("Error! Euro currency + Thai test failed (numCut=%d, pos[0]=%d)\n",
+              numCut, numCut > 0 ? pos[0] : -1);
+      exit (-1);
+    }
+
+    numCut = th_brk_wc_find_breaks (brk, cjk_str, pos, MAXLINELENGTH);
+    if (numCut != 1 || pos[0] != 2) {
+      printf ("Error! CJK break-after test failed (numCut=%d, pos[0]=%d)\n",
+              numCut, numCut > 0 ? pos[0] : -1);
+      exit (-1);
+    }
+
+    numCut = th_brk_wc_find_breaks (brk, hangul_str, pos, MAXLINELENGTH);
+    if (numCut != 1 || pos[0] != 2) {
+      printf ("Error! Hangul break-after test failed (numCut=%d, pos[0]=%d)\n",
+              numCut, numCut > 0 ? pos[0] : -1);
+      exit (-1);
+    }
+
+    numCut = th_brk_wc_find_breaks (brk, cjk_thai_str, pos, MAXLINELENGTH);
+    if (numCut != 1 || pos[0] != 2) {
+      printf ("Error! CJK + Thai test failed (numCut=%d, pos[0]=%d)\n",
+              numCut, numCut > 0 ? pos[0] : -1);
+      exit (-1);
+    }
+
+    numCut = th_brk_wc_find_breaks (brk, jamo_str, pos, MAXLINELENGTH);
+    if (numCut != 1 || pos[0] != 2) {
+      printf ("Error! Hangul Jamo break-after test failed (numCut=%d, pos[0]=%d)\n",
+              numCut, numCut > 0 ? pos[0] : -1);
+      exit (-1);
+    }
+
+    numCut = th_brk_wc_find_breaks (brk, yi_str, pos, MAXLINELENGTH);
+    if (numCut != 1 || pos[0] != 1) {
+      printf ("Error! Yi break-after test failed (numCut=%d, pos[0]=%d)\n",
+              numCut, numCut > 0 ? pos[0] : -1);
+      exit (-1);
+    }
+
+#if defined(WCHAR_MAX) && (WCHAR_MAX > 0xffff)
+    numCut = th_brk_wc_find_breaks (brk, emoji_str, pos, MAXLINELENGTH);
+    if (numCut != 1 || pos[0] != 1) {
+      printf ("Error! Emoji break-after test failed (numCut=%d, pos[0]=%d)\n",
+              numCut, numCut > 0 ? pos[0] : -1);
+      exit (-1);
+    }
+
+    numCut = th_brk_wc_find_breaks (brk, tangut_str, pos, MAXLINELENGTH);
+    if (numCut != 1 || pos[0] != 1) {
+      printf ("Error! Tangut break-after test failed (numCut=%d, pos[0]=%d)\n",
+              numCut, numCut > 0 ? pos[0] : -1);
+      exit (-1);
+    }
+
+    numCut = th_brk_wc_find_breaks (brk, cjk_extb_str, pos, MAXLINELENGTH);
+    if (numCut != 1 || pos[0] != 1) {
+      printf ("Error! CJK Ext B break-after test failed (numCut=%d, pos[0]=%d)\n",
+              numCut, numCut > 0 ? pos[0] : -1);
+      exit (-1);
+    }
+#endif
+
+    numCut = th_brk_find_breaks (brk, tis_gap_str, pos, MAXLINELENGTH);
+    if (numCut != 1 || pos[0] != 1) {
+      printf ("Error! TIS-620 gap byte parity test failed (numCut=%d)\n", numCut);
+      exit (-1);
+    }
+
+    numCut = th_brk_find_breaks (brk, tis_nbsp_str, pos, MAXLINELENGTH);
+    if (numCut != 0) {
+      printf ("Error! TIS-620 NBSP parity test failed (numCut=%d)\n", numCut);
+      exit (-1);
+    }
+
+    if (th_brk_wc_find_breaks (brk, empty_str, pos, MAXLINELENGTH) != 0 ||
+        th_brk_wc_find_breaks (brk, q_str, pos, 0) != 0)
+    {
+      printf ("Error! Empty / zero-cap test failed\n");
+      exit (-1);
+    }
+
+    /* 50 * 7 = 350 continuous Thai code points (> 256 stack threshold) */
+    for (k = 0; k < 50; ++k) {
+      int m;
+      for (m = 0; m < 7; ++m)
+        long_wstr[k * 7 + m] = thai_word[m];
+    }
+    long_wstr[350] = 0;
+    th_uni2tis_line (long_wstr, long_tstr, sizeof (long_tstr));
+
+    wn = th_brk_wc_find_breaks (brk, long_wstr, long_wpos, 400);
+    tn = th_brk_find_breaks (brk, long_tstr, long_tpos, 400);
+    if (wn != 99 || wn != tn) {
+      printf ("Error! Long chunk break count mismatch (wn=%d, tn=%d)\n", wn, tn);
+      exit (-1);
+    }
+    for (k = 0; k < wn; ++k) {
+      if (long_wpos[k] != long_tpos[k]) {
+        printf ("Error! Long chunk break pos[%d] mismatch (%d != %d)\n",
+                k, long_wpos[k], long_tpos[k]);
+        exit (-1);
+      }
+    }
+    printf ("Unicode-native non-TIS-620 & long-chunk tests passed!\n");
+  }
+
   th_brk_delete (brk);
 
   return 0;
