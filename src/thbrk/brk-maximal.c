@@ -151,35 +151,6 @@ brk_maximal_wc_do (const thwchar_t *ws, int len, int pos[], size_t n,
     return ret;
 }
 
-int
-brk_maximal_do (const thchar_t *s, int len, int pos[], size_t n, BrkEnv *env)
-{
-    thwchar_t    ws_stack[BRK_STACK_BUF_LEN + 1];
-    thwchar_t   *ws;
-    int          ret;
-
-    if (len <= 0)
-        return 0;
-
-    if (len <= BRK_STACK_BUF_LEN) {
-        ws = ws_stack;
-    } else {
-        if (UNLIKELY ((size_t) len >= SIZE_MAX / sizeof (thwchar_t)))
-            return 0;
-        ws = (thwchar_t *) malloc (((size_t) len + 1) * sizeof (thwchar_t));
-        if (UNLIKELY (!ws))
-            return 0;
-    }
-
-    th_tis2uni_line (s, ws, (size_t) len + 1);
-    ret = brk_maximal_wc_do (ws, len, pos, n, env);
-
-    if (ws != ws_stack)
-        free (ws);
-
-    return ret;
-}
-
 static int
 brk_maximal_do_impl (const thwchar_t *ws, int len,
                      const char *brkpos_hints,

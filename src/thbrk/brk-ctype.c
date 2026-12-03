@@ -313,12 +313,6 @@ static const brk_op_t _break_table[BRK_CLASS_TOTAL][BRK_CLASS_TOTAL] = {
 #define _BRK_CHARCLASS(c)  (_char_class[c])
 
 brk_class_t
-brk_class (thchar_t c)
-{
-  return _BRK_CHARCLASS (c);
-}
-
-brk_class_t
 brk_wc_class (thwchar_t wc)
 {
   unsigned long u = (unsigned long) wc;

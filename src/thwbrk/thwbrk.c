@@ -32,6 +32,7 @@
 #include <thai/thailib.h>
 #include <thai/thwchar.h>
 #include <thai/thbrk.h>
+#include "thbrk/brk-maximal.h"
 
 
 /**
@@ -52,23 +53,7 @@
 int
 th_brk_wc_find_breaks (ThBrk *brk, const thwchar_t *s, int pos[], size_t pos_sz)
 {
-    thchar_t*   tis_str;
-    size_t      alloc_size;
-    int         ret;
-
-    /* convert to tis-620 string */
-    alloc_size = wcslen (s) + 1;
-    tis_str = malloc (alloc_size);
-    if (!tis_str)
-        return 0;
-    th_uni2tis_line (s, tis_str, alloc_size);
-
-    /* do word break */
-    ret = th_brk_find_breaks (brk, tis_str, pos, pos_sz);
-
-    free (tis_str);
-
-    return ret;
+    return brk_wc_find_breaks (brk, s, pos, pos_sz);
 }
 
 /**

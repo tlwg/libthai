@@ -56,9 +56,6 @@ typedef enum {
 } brk_op_t;
 
 brk_class_t
-brk_class (thchar_t c);
-
-brk_class_t
 brk_wc_class (thwchar_t wc);
 
 brk_op_t
