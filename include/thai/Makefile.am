@@ -16,5 +16,6 @@ libthaiinclude_HEADERS = \
 	thwstr.h \
 	thwbrk.h \
 	tis.h \
+	unicode.h \
 	wtt.h
 

@@ -28,11 +28,14 @@
 #define __BRK_COMMON_H
 
 #include <thai/thctype.h>
+#include <thai/thwchar.h>
 #include <datrie/trie.h>
 
 Trie *  brk_load_default_dict ();
 
 void    brk_brkpos_hints (const thchar_t *str, int len, char *hints);
+
+void    brk_wc_brkpos_hints (const thwchar_t *ws, int len, char *hints);
 
 #endif  /* __BRK_COMMON_H */
 
