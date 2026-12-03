@@ -2,7 +2,7 @@ MAINTAINERCLEANFILES = Makefile.in
 
 AM_CPPFLAGS = -I$(top_srcdir)/include
 
-EXTRA_DIST = sorttest.txt sorted.txt test-thcoll.sh test-thbrk.sh test-thwbrk.sh
+EXTRA_DIST = sorttest.txt sorted.txt test-thcoll.sh test-thbrk.sh test-thwbrk.sh bench-thbrk.sh
 
 TESTS_ENVIRONMENT = top_builddir=$(top_builddir)
 
@@ -89,4 +89,14 @@ test_thwbrk_LDADD = \
 	$(top_builddir)/src/thwchar/libthwchar.la \
 	$(top_builddir)/src/thstr/libthstr.la \
 	$(top_builddir)/src/thctype/libthctype.la
+
+EXTRA_PROGRAMS = bench_thbrk
+bench_thbrk_SOURCES = bench_thbrk.c
+bench_thbrk_LDADD = \
+	$(top_builddir)/src/thwbrk/libthwbrk.la \
+	$(top_builddir)/src/thbrk/libthbrk.la \
+	$(top_builddir)/src/thwchar/libthwchar.la \
+	$(top_builddir)/src/thstr/libthstr.la \
+	$(top_builddir)/src/thctype/libthctype.la
+
 

@@ -180,3 +180,4 @@
 /tests/thsort
 /tests/test_thbrk
 /tests/test_thwbrk
+/tests/bench_thbrk
