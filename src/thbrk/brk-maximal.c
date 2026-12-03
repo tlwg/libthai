@@ -29,7 +29,6 @@
 #include <stdint.h>
 #include <limits.h>
 #include <datrie/trie.h>
-#include <thai/tis.h>
 #include <thai/thwchar.h>
 #include <thai/thbrk.h>
 #include "thbrk-priv.h"
@@ -121,34 +120,64 @@ static int          brk_recover (const thwchar_t *wtext, int len, int pos,
 /*---------------------*
  *   PRIVATE GLOBALS   *
  *---------------------*/
+
+#define BRK_STACK_BUF_LEN 256
+
+int
+brk_maximal_wc_do (const thwchar_t *ws, int len, int pos[], size_t n,
+                   BrkEnv *env)
+{
+    char         hints_stack[BRK_STACK_BUF_LEN];
+    char        *brkpos_hints;
+    int          ret;
+
+    if (len <= 0)
+        return 0;
+
+    if (len <= BRK_STACK_BUF_LEN) {
+        brkpos_hints = hints_stack;
+    } else {
+        brkpos_hints = (char *) malloc (len);
+        if (UNLIKELY (!brkpos_hints))
+            return 0;
+    }
+
+    brk_wc_brkpos_hints (ws, len, brkpos_hints);
+    ret = brk_maximal_do_impl (ws, len, brkpos_hints, pos, n, env);
+
+    if (brkpos_hints != hints_stack)
+        free (brkpos_hints);
+
+    return ret;
+}
+
 int
 brk_maximal_do (const thchar_t *s, int len, int pos[], size_t n, BrkEnv *env)
 {
-    char        *brkpos_hints;
+    thwchar_t    ws_stack[BRK_STACK_BUF_LEN + 1];
     thwchar_t   *ws;
     int          ret;
 
-    brkpos_hints = (char *) malloc (len);
-    if (UNLIKELY (!brkpos_hints))
-        goto err_nothing_done;
-    brk_brkpos_hints (s, len, brkpos_hints);
+    if (len <= 0)
+        return 0;
 
-    ws = (thwchar_t *) malloc ((len + 1) * sizeof (thwchar_t));
-    if (UNLIKELY (!ws))
-        goto err_brkpos_hints_created;
-    th_tis2uni_line (s, ws, len + 1);
+    if (len <= BRK_STACK_BUF_LEN) {
+        ws = ws_stack;
+    } else {
+        if (UNLIKELY ((size_t) len >= SIZE_MAX / sizeof (thwchar_t)))
+            return 0;
+        ws = (thwchar_t *) malloc (((size_t) len + 1) * sizeof (thwchar_t));
+        if (UNLIKELY (!ws))
+            return 0;
+    }
 
-    ret = brk_maximal_do_impl (ws, len, brkpos_hints, pos, n, env);
+    th_tis2uni_line (s, ws, (size_t) len + 1);
+    ret = brk_maximal_wc_do (ws, len, pos, n, env);
 
-    free (ws);
-    free (brkpos_hints);
+    if (ws != ws_stack)
+        free (ws);
 
     return ret;
-
-err_brkpos_hints_created:
-    free (brkpos_hints);
-err_nothing_done:
-    return 0;
 }
 
 static int
