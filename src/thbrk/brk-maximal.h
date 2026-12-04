@@ -28,6 +28,7 @@
 #define __BRK_MAXIMAL_H
 
 #include <thai/thailib.h>
+#include <thai/thwchar.h>
 #include <thai/thbrk.h>
 
 typedef struct _BrkEnv BrkEnv;
@@ -39,7 +40,11 @@ void
 brk_env_free (BrkEnv *env);
 
 int
-brk_maximal_do (const thchar_t *s, int len, int pos[], size_t n, BrkEnv *env);
+brk_maximal_wc_do (const thwchar_t *ws, int len, int pos[], size_t n,
+                   BrkEnv *env);
+
+int
+brk_wc_find_breaks (ThBrk *brk, const thwchar_t *s, int pos[], size_t pos_sz);
 
 #endif /* __BRK_MAXIMAL_H */
 

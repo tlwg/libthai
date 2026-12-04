@@ -27,9 +27,9 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <wchar.h>
 #include <datrie/trie.h>
-#include <thai/tis.h>
-#include <thai/thctype.h>
+#include <thai/unicode.h>
 #include "utils/priv-utils.h"
 #include "brk-common.h"
 
@@ -115,66 +115,92 @@ brk_load_default_dict ()
     return dict_trie;
 }
 
-void
-brk_brkpos_hints (const thchar_t *str, int len, char *hints)
+static int
+is_wc_thcons (thwchar_t wc)
 {
-    int  i;
+    return (UNI_KO_KAI <= wc && wc <= UNI_HO_NOKHUK
+            && wc != UNI_RU && wc != UNI_LU);
+}
+
+static int
+is_wc_thtone (thwchar_t wc)
+{
+    return (UNI_MAI_EK <= wc && wc <= UNI_MAI_CHATTAWA);
+}
+
+static int
+is_wc_upvowel (thwchar_t wc)
+{
+    return (wc == UNI_MAI_HAN_AKAT
+            || (UNI_SARA_I <= wc && wc <= UNI_SARA_UEE));
+}
+
+static int
+is_wc_ldvowel (thwchar_t wc)
+{
+    return (UNI_SARA_E <= wc && wc <= UNI_SARA_AI_MAIMALAI);
+}
+
+void
+brk_wc_brkpos_hints (const thwchar_t *ws, int len, char *hints)
+{
+    int i;
 
     if (len < 0)
-        len = strlen ((const char *)str);
+        len = (int) wcslen (ws);
 
     memset (hints, 0, len);
 
     for (i = 0; i < len; /* nop */) {
-        if (th_isthcons (str[i])) {
-            if (i+1 < len && str[i+1] == TIS_THANTHAKHAT) {
+        if (is_wc_thcons (ws[i])) {
+            if (i+1 < len && ws[i+1] == UNI_THANTHAKHAT) {
                 i += 2; /* the cons + THANTHAKHAT */
-            } else if (i+2 < len && str[i+2] == TIS_THANTHAKHAT) {
+            } else if (i+2 < len && ws[i+2] == UNI_THANTHAKHAT) {
                 i += 3; /* the cons + intermediate char + THANTHAKHAT */
             } else if (i+2 < len
-                       && str[i] != TIS_KO_KAI && str[i+1] == TIS_MAITAIKHU
-                       && (str[i+2] == TIS_O_ANG || str[i+2] == TIS_WO_WAEN))
+                       && ws[i] != UNI_KO_KAI && ws[i+1] == UNI_MAITAIKHU
+                       && (ws[i+2] == UNI_O_ANG || ws[i+2] == UNI_WO_WAEN))
             {
                 hints[i] = 1;
                 i += 4; /* the cons + MAITAIKHU + OANG/WOWAEN + cons */
             } else if ((i > 0
-                        && (str[i-1] == TIS_MAI_HAN_AKAT
-                            || str[i-1] == TIS_SARA_UEE))
-                       || (i > 1 && th_isthtone (str[i-1])
-                           && (str[i-2] == TIS_MAI_HAN_AKAT
-                               || str[i-2] == TIS_SARA_UEE)))
+                        && (ws[i-1] == UNI_MAI_HAN_AKAT
+                            || ws[i-1] == UNI_SARA_UEE))
+                       || (i > 1 && is_wc_thtone (ws[i-1])
+                           && (ws[i-2] == UNI_MAI_HAN_AKAT
+                               || ws[i-2] == UNI_SARA_UEE)))
             {
                 i++;
             } else {
                 hints[i++] = 1;
             }
-        } else if (str[i] == TIS_SARA_E || str[i] == TIS_SARA_AE) {
+        } else if (ws[i] == UNI_SARA_E || ws[i] == UNI_SARA_AE) {
             hints[i] = 1; /* sara e/ae */
             i += 2; /* sara e/ae + the supposedly cons */
             if (i >= len)
                 break;
-            if (str[i] == TIS_MAITAIKHU) {
+            if (ws[i] == UNI_MAITAIKHU) {
                 i += 2; /* MAITAIKHU + the supposedly cons */
-            } else if (th_isupvowel (str[i])) {
+            } else if (is_wc_upvowel (ws[i])) {
                 i++; /* the upper vowel, as part of composite vowel */
-                if (i < len && th_isthtone (str[i]))
+                if (i < len && is_wc_thtone (ws[i]))
                     i++;
                 i++; /* the supposedly cons */
             } else if (i+2 < len
-                       && ((str[i+1] == TIS_SARA_AA && str[i+2] == TIS_SARA_A)
-                            || (str[i] != TIS_KO_KAI
-                                && str[i+1] == TIS_MAITAIKHU
-                                && str[i+2] != TIS_O_ANG
-                                && str[i+2] != TIS_WO_WAEN)))
+                       && ((ws[i+1] == UNI_SARA_AA && ws[i+2] == UNI_SARA_A)
+                            || (ws[i] != UNI_KO_KAI
+                                && ws[i+1] == UNI_MAITAIKHU
+                                && ws[i+2] != UNI_O_ANG
+                                && ws[i+2] != UNI_WO_WAEN)))
             {
                 i += 3; /* 2nd cons + SARA_AA + SARA_A, or
                          * 2nd cons + MAITAIKHU + final cons
                          */
             }
-        } else if (th_isldvowel (str[i])) {
+        } else if (is_wc_ldvowel (ws[i])) {
             hints[i] = 1; /* the ldvowel */
             i += 2; /* the ldvowel + the supposedly cons */
-        } else if (str[i] == TIS_RU || str[i] == TIS_LU) {
+        } else if (ws[i] == UNI_RU || ws[i] == UNI_LU) {
             hints[i++] = 1;
         } else {
             i++;

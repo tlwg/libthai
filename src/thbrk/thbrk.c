@@ -28,8 +28,7 @@
 #include <stdlib.h>
 #include <stdint.h>
 #include <datrie/trie.h>
-#include <thai/tis.h>
-#include <thai/thctype.h>
+#include <thai/thwchar.h>
 #include <thai/thbrk.h>
 #include "thbrk-priv.h"
 #include "utils/priv-utils.h"
@@ -38,6 +37,7 @@
 #include "brk-common.h"
 
 #define MAX_ACRONYM_FRAG_LEN  3
+#define TIS_STACK_BUF_LEN     256
 
 /**
  * @brief  Create a dictionary-based word breaker
@@ -177,28 +177,75 @@ th_brk_insert_breaks (ThBrk *brk, const thchar_t *in,
  *
  * (Available since version 0.1.25, libthai.so.0.3.0)
  */
+static void
+tis_to_wc_for_brk (const thchar_t *s, thwchar_t *ws, size_t len)
+{
+    size_t i;
+
+    /*
+     * Preserve TIS-620 0xA0 as U+00A0 (NO-BREAK SPACE) since th_tis2uni(0xA0)
+     * returns THWCHAR_ERR. Unencoded TIS-620 gap bytes (0x80-0x9F, 0xDB-0xDE,
+     * 0xFC-0xFF) map to THWCHAR_ERR, which brk_wc_class() classifies as NBB.
+     */
+    for (i = 0; i < len; ++i) {
+        thchar_t c = s[i];
+        ws[i] = (c == 0xa0) ? (thwchar_t) 0x00a0 : th_tis2uni (c);
+    }
+    ws[len] = 0;
+}
+
 int
 th_brk_find_breaks (ThBrk *brk, const thchar_t *s, int pos[], size_t pos_sz)
 {
-    BrkEnv         *env;
-    brk_class_t     prev_class, effective_class;
-    const thchar_t *chunk, *acronym_end, *p;
-    int             cur_pos;
+    thwchar_t  ws_stack[TIS_STACK_BUF_LEN + 1];
+    thwchar_t *ws;
+    size_t     len;
+    int        ret;
 
-    if (!*s)
+    if (!*s || pos_sz == 0)
+        return 0;
+
+    len = strlen ((const char *) s);
+    if (len <= TIS_STACK_BUF_LEN) {
+        ws = ws_stack;
+    } else {
+        if (UNLIKELY (len >= SIZE_MAX / sizeof (thwchar_t)))
+            return 0;
+        ws = (thwchar_t *) malloc ((len + 1) * sizeof (thwchar_t));
+        if (UNLIKELY (!ws))
+            return 0;
+    }
+
+    tis_to_wc_for_brk (s, ws, len);
+    ret = brk_wc_find_breaks (brk, ws, pos, pos_sz);
+
+    if (ws != ws_stack)
+        free (ws);
+
+    return ret;
+}
+
+int
+brk_wc_find_breaks (ThBrk *brk, const thwchar_t *s, int pos[], size_t pos_sz)
+{
+    BrkEnv          *env;
+    brk_class_t      prev_class, effective_class;
+    const thwchar_t *chunk, *acronym_end, *p;
+    int              cur_pos;
+
+    if (!*s || pos_sz == 0)
         return 0;
 
     p = chunk = acronym_end = s;
-    prev_class = effective_class = brk_class (*p);
+    prev_class = effective_class = brk_wc_class (*p);
     cur_pos = 0;
+    env = NULL;
 
-    env = brk_env_new (brk ? brk : brk_get_shared_brk ());
-
-    while (*++p && cur_pos < pos_sz) {
+    while (*++p && (size_t) cur_pos < pos_sz) {
         brk_class_t  new_class;
         brk_op_t     op;
 
-        new_class = brk_class (*p);
+        new_class = brk_wc_class (*p);
 
         if (BRK_CLASS_THAI == prev_class || BRK_CLASS_ALPHA == prev_class) {
             /* handle acronyms */
@@ -213,9 +260,9 @@ th_brk_find_breaks (ThBrk *brk, const thchar_t *s, int pos[], size_t pos_sz)
                 {
                     /* end of Thai/Alpha chunk or entered non-acronym word,
                      * jump back to the acronym end */
-                    prev_class = effective_class = brk_class ('.');
+                    prev_class = effective_class = brk_wc_class ('.');
                     p = chunk = acronym_end;
-                    new_class = brk_class (*p);
+                    new_class = brk_wc_class (*p);
                 }
             }
 
@@ -223,23 +270,28 @@ th_brk_find_breaks (ThBrk *brk, const thchar_t *s, int pos[], size_t pos_sz)
             if (BRK_CLASS_THAI == prev_class && BRK_CLASS_THAI != new_class
                 && p > chunk)
             {
-                int n_brk, i;
+                if (!env)
+                    env = brk_env_new (brk ? brk : brk_get_shared_brk ());
+                if (LIKELY (env)) {
+                    int n_brk, i;
 
-                n_brk = brk_maximal_do (chunk, p - chunk,
-                                        pos + cur_pos, pos_sz - cur_pos, env);
-                for (i = 0; i < n_brk; i++)
-                    pos [cur_pos + i] += chunk - s;
-                cur_pos += n_brk;
+                    n_brk = brk_maximal_wc_do (chunk, (int) (p - chunk),
+                                               pos + cur_pos, pos_sz - cur_pos,
+                                               env);
+                    for (i = 0; i < n_brk; i++)
+                        pos [cur_pos + i] += (int) (chunk - s);
+                    cur_pos += n_brk;
 
-                /* remove last break if at string end
-                 * note that even if it's allowed, the table-lookup
-                 * operation below will take care of it anyway
-                 */
-                if (LIKELY (cur_pos > 0) && pos[cur_pos - 1] == p - s)
-                    --cur_pos;
+                    /* remove last break if at string end
+                     * note that even if it's allowed, the table-lookup
+                     * operation below will take care of it anyway
+                     */
+                    if (LIKELY (cur_pos > 0) && pos[cur_pos - 1] == p - s)
+                        --cur_pos;
 
-                if (cur_pos >= pos_sz)
-                    break;
+                    if ((size_t) cur_pos >= pos_sz)
+                        break;
+                }
             }
         }
 
@@ -254,12 +306,12 @@ th_brk_find_breaks (ThBrk *brk, const thchar_t *s, int pos[], size_t pos_sz)
             if ('\n' == *p && '\r' == *(p - 1))
                 break;
 
-            pos [cur_pos++] = p - s;
+            pos [cur_pos++] = (int) (p - s);
             break;
         case BRK_OP_INDIRECT:
             /* assert (BRK_CLASS_SPACE != new_class); */
             if (BRK_CLASS_SPACE == prev_class)
-                pos [cur_pos++] = p - s;
+                pos [cur_pos++] = (int) (p - s);
             break;
         default:
             break;
@@ -272,22 +324,27 @@ th_brk_find_breaks (ThBrk *brk, const thchar_t *s, int pos[], size_t pos_sz)
 
     /* break last Thai non-acronym chunk */
     if (BRK_CLASS_THAI == prev_class && acronym_end <= chunk
-        && cur_pos < pos_sz)
+        && (size_t) cur_pos < pos_sz)
     {
-        int n_brk, i;
+        if (!env)
+            env = brk_env_new (brk ? brk : brk_get_shared_brk ());
+        if (LIKELY (env)) {
+            int n_brk, i;
 
-        n_brk = brk_maximal_do (chunk, p - chunk,
-                                pos + cur_pos, pos_sz - cur_pos, env);
-        for (i = 0; i < n_brk; i++)
-            pos [cur_pos + i] += chunk - s;
-        cur_pos += n_brk;
+            n_brk = brk_maximal_wc_do (chunk, (int) (p - chunk),
+                                       pos + cur_pos, pos_sz - cur_pos, env);
+            for (i = 0; i < n_brk; i++)
+                pos [cur_pos + i] += (int) (chunk - s);
+            cur_pos += n_brk;
 
-        /* remove last break if at string end */
-        if (LIKELY (cur_pos > 0) && pos[cur_pos - 1] == p - s)
-            --cur_pos;
+            /* remove last break if at string end */
+            if (LIKELY (cur_pos > 0) && pos[cur_pos - 1] == p - s)
+                --cur_pos;
+        }
     }
 
-    brk_env_free (env);
+    if (env)
+        brk_env_free (env);
 
     return cur_pos;
 }

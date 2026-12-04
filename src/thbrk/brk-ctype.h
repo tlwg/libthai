@@ -28,6 +28,7 @@
 #define __BRK_CTYPE_H
 
 #include <thai/thailib.h>
+#include <thai/thwchar.h>
 
 typedef enum {
     BRK_CLASS_THAI,     /* Thai Character */
@@ -55,7 +56,7 @@ typedef enum {
 } brk_op_t;
 
 brk_class_t
-brk_class (thchar_t c);
+brk_wc_class (thwchar_t wc);
 
 brk_op_t
 brk_op (brk_class_t prev, brk_class_t next);

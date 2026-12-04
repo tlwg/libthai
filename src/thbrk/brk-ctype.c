@@ -24,6 +24,7 @@
  * Author:  Theppitak Karoonboonyanan <theppitak@gmail.com>
  */
 
+#include <thai/unicode.h>
 #include "brk-ctype.h"
 
 static const brk_class_t _char_class[] = {
@@ -312,9 +313,124 @@ static const brk_op_t _break_table[BRK_CLASS_TOTAL][BRK_CLASS_TOTAL] = {
 #define _BRK_CHARCLASS(c)  (_char_class[c])
 
 brk_class_t
-brk_class (thchar_t c)
+brk_wc_class (thwchar_t wc)
 {
-  return _BRK_CHARCLASS (c);
+  unsigned long u = (unsigned long) wc;
+
+  if (u < 0x0080UL)
+    return _BRK_CHARCLASS (u);
+
+  if ((unsigned long) UNI_KO_KAI <= u && u <= (unsigned long) UNI_KHOMUT)
+    return _BRK_CHARCLASS ((u - 0x0e00UL) + 0xa0UL);
+
+  /*
+   * Reject THWCHAR_ERR explicitly (0xFFFF on 16-bit wchar_t Windows,
+   * 0xFFFFFFFF on 32-bit Unix) as well as out-of-range scalars, so
+   * unencoded TIS-620 gap bytes (0x80-0x9F, 0xDB-0xDE, 0xFC-0xFF) mapped
+   * via th_tis2uni() always classify as BRK_CLASS_NBB on all platforms.
+   * Cast THWCHAR_ERR to thwchar_t because ~(thwchar_t)0 promotes to (int)-1
+   * on 16-bit unsigned wchar_t platforms (Windows).
+   */
+  if (wc == (thwchar_t) THWCHAR_ERR || u > 0x10ffffUL)
+    return BRK_CLASS_NBB;
+
+  if (u <= 0x009fUL)
+    return (u == 0x0085UL) ? BRK_CLASS_MB : BRK_CLASS_NBB;
+
+  switch (u) {
+  /* Non-breaking glue & joiners */
+  case 0x00a0UL: /* NO-BREAK SPACE (GL) */
+  case 0x200dUL: /* ZERO WIDTH JOINER (ZWJ) */
+  case 0x2011UL: /* NON-BREAKING HYPHEN (GL) */
+  case 0x202fUL: /* NARROW NO-BREAK SPACE (GL) */
+  case 0x2060UL: /* WORD JOINER (WJ) */
+  case 0xfeffUL: /* ZERO WIDTH NO-BREAK SPACE (WJ) */
+    return BRK_CLASS_NB;
+
+  /* Mandatory breaks */
+  case 0x2028UL: /* LINE SEPARATOR (BK) */
+  case 0x2029UL: /* PARAGRAPH SEPARATOR (BK) */
+    return BRK_CLASS_MB;
+
+  /* Spaces & break-after zero-width space */
+  case 0x1680UL: /* OGHAM SPACE MARK (BA) */
+  case 0x200bUL: /* ZERO WIDTH SPACE (ZW) */
+  case 0x205fUL: /* MEDIUM MATHEMATICAL SPACE (BA) */
+  case 0x3000UL: /* IDEOGRAPHIC SPACE */
+    return BRK_CLASS_SPACE;
+
+  /* Ambiguous quotes */
+  case 0x00abUL: /* LEFT-POINTING DOUBLE ANGLE QUOTATION MARK (QU) */
+  case 0x00bbUL: /* RIGHT-POINTING DOUBLE ANGLE QUOTATION MARK (QU) */
+  case 0x2018UL: /* LEFT SINGLE QUOTATION MARK (QU) */
+  case 0x2019UL: /* RIGHT SINGLE QUOTATION MARK (QU) */
+  case 0x201cUL: /* LEFT DOUBLE QUOTATION MARK (QU) */
+  case 0x201dUL: /* RIGHT DOUBLE QUOTATION MARK (QU) */
+    return BRK_CLASS_QUOTE;
+
+  /* Hyphens & dashes (break allowed after) */
+  case 0x00adUL: /* SOFT HYPHEN (BA) */
+  case 0x2010UL: /* HYPHEN (BA) */
+  case 0x2012UL: /* FIGURE DASH (BA) */
+  case 0x2013UL: /* EN DASH (BA) */
+  case 0x2014UL: /* EM DASH (B2) */
+  case 0x2015UL: /* HORIZONTAL BAR (AI/B2) */
+    return BRK_CLASS_HYPHEN;
+
+  /* Currency symbols */
+  case 0x00a2UL: /* CENT SIGN */
+  case 0x00a3UL: /* POUND SIGN */
+  case 0x00a4UL: /* CURRENCY SIGN */
+  case 0x00a5UL: /* YEN SIGN */
+    return BRK_CLASS_NUM_CUR;
+
+  /* No-break-before punctuation */
+  case 0x2026UL: /* HORIZONTAL ELLIPSIS (IN) */
+    return BRK_CLASS_NBB;
+
+  default:
+    break;
+  }
+
+  /* Unicode space separators (EN QUAD .. HAIR SPACE) */
+  if (0x2000UL <= u && u <= 0x200aUL)
+    return BRK_CLASS_SPACE;
+
+  /* Currency Symbols block (includes EUR U+20AC, KIP U+20AD, etc.) */
+  if (0x20a0UL <= u && u <= 0x20cfUL)
+    return BRK_CLASS_NUM_CUR;
+
+  /* Combining Diacritical Marks & Variation Selectors */
+  if ((0x0300UL <= u && u <= 0x036fUL)
+      || (0xfe00UL <= u && u <= 0xfe0fUL))
+    return BRK_CLASS_NBB;
+
+  /* Unencoded slots in the Thai block */
+  if (0x0e00UL <= u && u <= 0x0e7fUL)
+    return BRK_CLASS_NBB;
+
+  /*
+   * Ideographic / CJK punctuation / Kana / Hangul / Yi / Tangut / Emoji
+   * ranges (UAX#14 ID/EB): map to BRK_CLASS_NBB as a break-after
+   * approximation, preserving the prior TH_ERR break-after behavior
+   * without breaking inside alphabetic words.
+   * (On 16-bit wchar_t platforms such as Windows, astral code points are
+   * UTF-16 surrogate pairs and remain outside single-wchar_t scope.)
+   */
+  if ((0x1100UL <= u && u <= 0x11ffUL)
+      || (0x3001UL <= u && u <= 0x30ffUL)
+      || (0x31f0UL <= u && u <= 0x31ffUL)
+      || (0x3400UL <= u && u <= 0x4dbfUL)
+      || (0x4e00UL <= u && u <= 0x9fffUL)
+      || (0xa000UL <= u && u <= 0xa4cfUL)
+      || (0xac00UL <= u && u <= 0xd7afUL)
+      || (0xf900UL <= u && u <= 0xfaffUL)
+      || (0x17000UL <= u && u <= 0x18dffUL)
+      || (0x1f000UL <= u && u <= 0x1faffUL)
+      || (0x20000UL <= u && u <= 0x3ffffUL))
+    return BRK_CLASS_NBB;
+
+  return BRK_CLASS_ALPHA;
 }
 
 brk_op_t
