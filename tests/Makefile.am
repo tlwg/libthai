@@ -91,6 +91,7 @@ test_thwbrk_LDADD = \
 	$(top_builddir)/src/thctype/libthctype.la
 
 EXTRA_PROGRAMS = bench_thbrk
+CLEANFILES = bench_thbrk
 bench_thbrk_SOURCES = bench_thbrk.c
 bench_thbrk_LDADD = \
 	$(top_builddir)/src/thwbrk/libthwbrk.la \

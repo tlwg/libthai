@@ -328,8 +328,10 @@ brk_wc_class (thwchar_t wc)
    * 0xFFFFFFFF on 32-bit Unix) as well as out-of-range scalars, so
    * unencoded TIS-620 gap bytes (0x80-0x9F, 0xDB-0xDE, 0xFC-0xFF) mapped
    * via th_tis2uni() always classify as BRK_CLASS_NBB on all platforms.
+   * Cast THWCHAR_ERR to thwchar_t because ~(thwchar_t)0 promotes to (int)-1
+   * on 16-bit unsigned wchar_t platforms (Windows).
    */
-  if (wc == THWCHAR_ERR || u > 0x10ffffUL)
+  if (wc == (thwchar_t) THWCHAR_ERR || u > 0x10ffffUL)
     return BRK_CLASS_NBB;
 
   if (u <= 0x009fUL)
@@ -338,6 +340,7 @@ brk_wc_class (thwchar_t wc)
   switch (u) {
   /* Non-breaking glue & joiners */
   case 0x00a0UL: /* NO-BREAK SPACE (GL) */
+  case 0x200dUL: /* ZERO WIDTH JOINER (ZWJ) */
   case 0x2011UL: /* NON-BREAKING HYPHEN (GL) */
   case 0x202fUL: /* NARROW NO-BREAK SPACE (GL) */
   case 0x2060UL: /* WORD JOINER (WJ) */
@@ -397,8 +400,9 @@ brk_wc_class (thwchar_t wc)
   if (0x20a0UL <= u && u <= 0x20cfUL)
     return BRK_CLASS_NUM_CUR;
 
-  /* Combining Diacritical Marks */
-  if (0x0300UL <= u && u <= 0x036fUL)
+  /* Combining Diacritical Marks & Variation Selectors */
+  if ((0x0300UL <= u && u <= 0x036fUL)
+      || (0xfe00UL <= u && u <= 0xfe0fUL))
     return BRK_CLASS_NBB;
 
   /* Unencoded slots in the Thai block */
@@ -406,14 +410,15 @@ brk_wc_class (thwchar_t wc)
     return BRK_CLASS_NBB;
 
   /*
-   * Ideographic / Kana / Hangul / Yi / Tangut / Emoji ranges (UAX#14 ID/EB):
-   * map to BRK_CLASS_NBB as a break-after approximation, preserving the prior
-   * TH_ERR break-after behavior without breaking inside alphabetic words.
+   * Ideographic / CJK punctuation / Kana / Hangul / Yi / Tangut / Emoji
+   * ranges (UAX#14 ID/EB): map to BRK_CLASS_NBB as a break-after
+   * approximation, preserving the prior TH_ERR break-after behavior
+   * without breaking inside alphabetic words.
    * (On 16-bit wchar_t platforms such as Windows, astral code points are
    * UTF-16 surrogate pairs and remain outside single-wchar_t scope.)
    */
   if ((0x1100UL <= u && u <= 0x11ffUL)
-      || (0x3040UL <= u && u <= 0x30ffUL)
+      || (0x3001UL <= u && u <= 0x30ffUL)
       || (0x31f0UL <= u && u <= 0x31ffUL)
       || (0x3400UL <= u && u <= 0x4dbfUL)
       || (0x4e00UL <= u && u <= 0x9fffUL)

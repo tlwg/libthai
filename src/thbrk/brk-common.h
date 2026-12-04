@@ -27,7 +27,6 @@
 #ifndef __BRK_COMMON_H
 #define __BRK_COMMON_H
 
-#include <thai/thctype.h>
 #include <thai/thwchar.h>
 #include <datrie/trie.h>
 

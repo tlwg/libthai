@@ -138,9 +138,33 @@ int main (int argc, char* argv[])
     static const thwchar_t cjk_thai_str[] = {
       0x4e2d, 0x6587, 0x0e2a, 0x0e27, 0x0e31, 0x0e2a, 0x0e14, 0x0e35, 0
     };
+    static const thwchar_t cjk_punct_str[] = {
+      'a', 0x3002, 'b', 0x3001, 'c', 0
+    };
+    static const thwchar_t cjk_bracket_str[] = {
+      0x300c, 'a', 0x300d, 'b', 0
+    };
+    static const thwchar_t vs16_bmp_str[] = {
+      0x2764, 0xfe0f, 'a', 0
+    };
 #if defined(WCHAR_MAX) && (WCHAR_MAX > 0xffff)
     static const thwchar_t emoji_str[] = {
       0x1f600, 'a', 'b', 0
+    };
+    static const thwchar_t zwj_couple_str[] = {
+      0x1f468, 0x200d, 0x1f469, 0
+    };
+    static const thwchar_t zwj_couple_a_str[] = {
+      0x1f468, 0x200d, 0x1f469, 'a', 0
+    };
+    static const thwchar_t zwj_family_str[] = {
+      0x1f468, 0x200d, 0x1f469, 0x200d, 0x1f467, 0x200d, 0x1f466, 'a', 0
+    };
+    static const thwchar_t vs16_thumb_str[] = {
+      0x1f44d, 0xfe0f, 'a', 0
+    };
+    static const thwchar_t heart_fire_str[] = {
+      0x2764, 0xfe0f, 0x200d, 0x1f525, 'a', 0
     };
     static const thwchar_t tangut_str[] = {
       0x17000, 'a', 0
@@ -149,11 +173,26 @@ int main (int argc, char* argv[])
       0x20000, 'a', 0
     };
 #endif
-    /* 8. TIS-620 gap bytes & NBSP shim parity */
-    static const thchar_t tis_gap_str[] = { 0xdb, 'a', 0 };
-    static const thchar_t tis_nbsp_str[] = { '1', '0', 0xa0, 'k', 'm', 0 };
-    /* 9. Empty string */
+    /* 8. TIS-620 gap bytes, 0x85 vs U+0085 (NEL), & NBSP shim parity */
+    static const thchar_t  tis_gap_str[] = { 0xdb, 'a', 0 };
+    static const thchar_t  tis_nbsp_str[] = { '1', '0', 0xa0, 'k', 'm', 0 };
+    static const thwchar_t uni_nel_close_str[] = { 0x0085, ')', 0 };
+    static const thchar_t  tis_85_close_str[] = { 0x85, ')', 0 };
+    static const thchar_t  tis_85_a_str[] = { 0x85, 'a', 0 };
+    /* 9. Empty string, small pos_sz truncation, & insert_breaks e2e */
     static const thwchar_t empty_str[] = { 0 };
+    static const thwchar_t trunc_thai_str[] = {
+      0x0e2a, 0x0e27, 0x0e31, 0x0e2a, 0x0e14, 0x0e35,
+      0x0e04, 0x0e23, 0x0e31, 0x0e1a, ' ',
+      0x0e20, 0x0e32, 0x0e29, 0x0e32, 0x0e44, 0x0e17, 0x0e22, 0
+    };
+    static const thwchar_t ins_delim[] = { '|', 0 };
+    static const thwchar_t ins_expected[] = {
+      0x201c, 0x0e2a, 0x0e27, 0x0e31, 0x0e2a, 0x0e14, 0x0e35, '|',
+      0x0e04, 0x0e23, 0x0e31, 0x0e1a, 0x201d, 0
+    };
+    thwchar_t ins_out[32];
+    int       ins_len;
     /* 10. Long chunk (> 256 chars) to test heap fallback in both APIs */
     static const thwchar_t thai_word[] = {
       0x0e20, 0x0e32, 0x0e29, 0x0e32, 0x0e44, 0x0e17, 0x0e22
@@ -252,10 +291,63 @@ int main (int argc, char* argv[])
       exit (-1);
     }
 
+    numCut = th_brk_wc_find_breaks (brk, cjk_punct_str, pos, MAXLINELENGTH);
+    if (numCut != 2 || pos[0] != 2 || pos[1] != 4) {
+      printf ("Error! CJK punctuation break-after test failed (numCut=%d)\n", numCut);
+      exit (-1);
+    }
+
+    numCut = th_brk_wc_find_breaks (brk, cjk_bracket_str, pos, MAXLINELENGTH);
+    if (numCut != 2 || pos[0] != 1 || pos[1] != 3) {
+      printf ("Error! CJK bracket break-after test failed (numCut=%d)\n", numCut);
+      exit (-1);
+    }
+
+    numCut = th_brk_wc_find_breaks (brk, vs16_bmp_str, pos, MAXLINELENGTH);
+    if (numCut != 1 || pos[0] != 2) {
+      printf ("Error! BMP VS16 test failed (numCut=%d, pos[0]=%d)\n",
+              numCut, numCut > 0 ? pos[0] : -1);
+      exit (-1);
+    }
+
 #if defined(WCHAR_MAX) && (WCHAR_MAX > 0xffff)
     numCut = th_brk_wc_find_breaks (brk, emoji_str, pos, MAXLINELENGTH);
     if (numCut != 1 || pos[0] != 1) {
       printf ("Error! Emoji break-after test failed (numCut=%d, pos[0]=%d)\n",
+              numCut, numCut > 0 ? pos[0] : -1);
+      exit (-1);
+    }
+
+    numCut = th_brk_wc_find_breaks (brk, zwj_couple_str, pos, MAXLINELENGTH);
+    if (numCut != 0) {
+      printf ("Error! Emoji ZWJ join test failed (numCut=%d)\n", numCut);
+      exit (-1);
+    }
+
+    numCut = th_brk_wc_find_breaks (brk, zwj_couple_a_str, pos, MAXLINELENGTH);
+    if (numCut != 1 || pos[0] != 3) {
+      printf ("Error! Emoji ZWJ break-after test failed (numCut=%d, pos[0]=%d)\n",
+              numCut, numCut > 0 ? pos[0] : -1);
+      exit (-1);
+    }
+
+    numCut = th_brk_wc_find_breaks (brk, zwj_family_str, pos, MAXLINELENGTH);
+    if (numCut != 1 || pos[0] != 7) {
+      printf ("Error! Emoji ZWJ family test failed (numCut=%d, pos[0]=%d)\n",
+              numCut, numCut > 0 ? pos[0] : -1);
+      exit (-1);
+    }
+
+    numCut = th_brk_wc_find_breaks (brk, vs16_thumb_str, pos, MAXLINELENGTH);
+    if (numCut != 1 || pos[0] != 2) {
+      printf ("Error! Emoji VS16 test failed (numCut=%d, pos[0]=%d)\n",
+              numCut, numCut > 0 ? pos[0] : -1);
+      exit (-1);
+    }
+
+    numCut = th_brk_wc_find_breaks (brk, heart_fire_str, pos, MAXLINELENGTH);
+    if (numCut != 1 || pos[0] != 4) {
+      printf ("Error! Emoji VS16+ZWJ test failed (numCut=%d, pos[0]=%d)\n",
               numCut, numCut > 0 ? pos[0] : -1);
       exit (-1);
     }
@@ -287,10 +379,48 @@ int main (int argc, char* argv[])
       exit (-1);
     }
 
+    numCut = th_brk_wc_find_breaks (brk, uni_nel_close_str, pos, MAXLINELENGTH);
+    if (numCut != 1 || pos[0] != 1) {
+      printf ("Error! Unicode U+0085 (NEL) test failed (numCut=%d)\n", numCut);
+      exit (-1);
+    }
+
+    numCut = th_brk_find_breaks (brk, tis_85_close_str, pos, MAXLINELENGTH);
+    if (numCut != 0) {
+      printf ("Error! TIS-620 0x85 NBB parity test failed (numCut=%d)\n", numCut);
+      exit (-1);
+    }
+
+    numCut = th_brk_find_breaks (brk, tis_85_a_str, pos, MAXLINELENGTH);
+    if (numCut != 1 || pos[0] != 1) {
+      printf ("Error! TIS-620 0x85 break-after test failed (numCut=%d)\n", numCut);
+      exit (-1);
+    }
+
     if (th_brk_wc_find_breaks (brk, empty_str, pos, MAXLINELENGTH) != 0 ||
         th_brk_wc_find_breaks (brk, q_str, pos, 0) != 0)
     {
       printf ("Error! Empty / zero-cap test failed\n");
+      exit (-1);
+    }
+
+    numCut = th_brk_wc_find_breaks (brk, trunc_thai_str, pos, 1);
+    if (numCut != 1 || pos[0] != 6) {
+      printf ("Error! Small pos_sz=1 truncation test failed (numCut=%d, pos[0]=%d)\n",
+              numCut, numCut > 0 ? pos[0] : -1);
+      exit (-1);
+    }
+
+    numCut = th_brk_wc_find_breaks (brk, trunc_thai_str, pos, 2);
+    if (numCut != 2 || pos[0] != 6 || pos[1] != 11) {
+      printf ("Error! Small pos_sz=2 truncation test failed (numCut=%d)\n", numCut);
+      exit (-1);
+    }
+
+    ins_len = th_brk_wc_insert_breaks (brk, q_str, ins_out, 32, ins_delim);
+    if (ins_len != 13 || wcscmp (ins_out, ins_expected) != 0) {
+      printf ("Error! th_brk_wc_insert_breaks non-TIS-620 test failed (len=%d)\n",
+              ins_len);
       exit (-1);
     }
 

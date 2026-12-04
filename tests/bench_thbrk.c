@@ -51,7 +51,6 @@
 #  include <unistd.h>
 #  include <libproc.h>
 #  include <sys/resource.h>
-#  include <malloc/malloc.h>
 # endif
 #endif
 
@@ -169,9 +168,9 @@ init_samples (void)
  *----------------------------------*/
 
 typedef struct {
-    unsigned long ns_elapsed;
+    double        ns_elapsed;
     int           has_insn;
-    unsigned long insn_count;
+    double        insn_count;
 #if !defined(__STRICT_ANSI__) && defined(__linux__)
     int           perf_fd;
     struct timespec ts_start;
@@ -186,9 +185,9 @@ typedef struct {
 static void
 timer_start (BenchTimer *t)
 {
-    t->ns_elapsed = 0;
+    t->ns_elapsed = 0.0;
     t->has_insn = 0;
-    t->insn_count = 0;
+    t->insn_count = 0.0;
 
 #if !defined(__STRICT_ANSI__) && defined(__linux__)
     {
@@ -230,7 +229,7 @@ timer_stop (BenchTimer *t)
 {
 #if !defined(__STRICT_ANSI__) && defined(__linux__)
     struct timespec ts_end;
-    long sec, nsec;
+    double sec, nsec;
 
     clock_gettime (CLOCK_MONOTONIC, &ts_end);
     if (t->perf_fd >= 0) {
@@ -240,17 +239,17 @@ timer_stop (BenchTimer *t)
             && cnt > 0)
         {
             t->has_insn = 1;
-            t->insn_count = (unsigned long) cnt;
+            t->insn_count = (double) cnt;
         }
         close (t->perf_fd);
         t->perf_fd = -1;
     }
-    sec = (long) (ts_end.tv_sec - t->ts_start.tv_sec);
-    nsec = (long) (ts_end.tv_nsec - t->ts_start.tv_nsec);
-    t->ns_elapsed = (unsigned long) (sec * 1000000000L + nsec);
+    sec = (double) (ts_end.tv_sec - t->ts_start.tv_sec);
+    nsec = (double) (ts_end.tv_nsec - t->ts_start.tv_nsec);
+    t->ns_elapsed = sec * 1e9 + nsec;
 #elif !defined(__STRICT_ANSI__) && defined(__APPLE__)
     struct timespec ts_end;
-    long sec, nsec;
+    double sec, nsec;
 
     clock_gettime (CLOCK_MONOTONIC, &ts_end);
     if (t->has_insn) {
@@ -259,18 +258,18 @@ timer_stop (BenchTimer *t)
         if (proc_pid_rusage (getpid (), RUSAGE_INFO_V4, (rusage_info_t *) &ri) == 0
             && ri.ri_instructions >= t->insn_start)
         {
-            t->insn_count = (unsigned long) (ri.ri_instructions - t->insn_start);
+            t->insn_count = (double) (ri.ri_instructions - t->insn_start);
         } else {
             t->has_insn = 0;
         }
     }
-    sec = (long) (ts_end.tv_sec - t->ts_start.tv_sec);
-    nsec = (long) (ts_end.tv_nsec - t->ts_start.tv_nsec);
-    t->ns_elapsed = (unsigned long) (sec * 1000000000L + nsec);
+    sec = (double) (ts_end.tv_sec - t->ts_start.tv_sec);
+    nsec = (double) (ts_end.tv_nsec - t->ts_start.tv_nsec);
+    t->ns_elapsed = sec * 1e9 + nsec;
 #else
     clock_t clk_end = clock ();
     double secs = (double) (clk_end - t->clk_start) / (double) CLOCKS_PER_SEC;
-    t->ns_elapsed = (unsigned long) (secs * 1e9);
+    t->ns_elapsed = secs * 1e9;
 #endif
 }
 
@@ -419,12 +418,12 @@ run_workload (ThBrk *brk, const Workload *w, int iters_override)
     sum = w->fn (brk, iters, &n_breaks);
     timer_stop (&timer);
 
-    us_per_call = (double) timer.ns_elapsed / (1000.0 * (double) iters);
+    us_per_call = timer.ns_elapsed / (1000.0 * (double) iters);
 
     if (timer.has_insn) {
-        printf ("%-16s  iters=%5d  breaks=%3d  insn/call=%10lu  us/call=%8.2f  chk=%08lx\n",
+        printf ("%-16s  iters=%5d  breaks=%3d  insn/call=%10.0f  us/call=%8.2f  chk=%08lx\n",
                 w->name, iters, n_breaks,
-                timer.insn_count / (unsigned long) iters,
+                timer.insn_count / (double) iters,
                 us_per_call, sum & 0xffffffffUL);
     } else {
         printf ("%-16s  iters=%5d  breaks=%3d  insn/call=%10s  us/call=%8.2f  chk=%08lx\n",
